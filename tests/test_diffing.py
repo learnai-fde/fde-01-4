@@ -1,11 +1,11 @@
-"""Tests for snapshot validation and regression diffing."""
+"""Tests for snapshot validation, diff version checks, and regression diffing."""
 
 import math
 import pytest
 from pydantic import ValidationError
 
 from fde_01_4.diffing import build_regression_diff
-from fde_01_4.schemas import CaseOutcome, EvalSnapshot, PromptVersion
+from fde_01_4.schemas import CaseOutcome, EvalSnapshot, PromptVersion, RegressionDiff
 
 
 def test_build_regression_diff_tracks_flips_unchanged_and_deltas() -> None:
@@ -53,6 +53,38 @@ def test_build_regression_diff_tracks_flips_unchanged_and_deltas() -> None:
     assert diff.p95_latency_delta_ms == pytest.approx(10.0)
     assert diff.newly_failed_case_ids == ["C-2"]
     assert diff.newly_passed_case_ids == ["C-3"]
+    assert diff.unchanged_case_ids == ["C-1", "C-4"]
+
+
+def test_regression_diff_rejects_mismatched_version_ids() -> None:
+    base = EvalSnapshot(
+        prompt_version_id="v1",
+        pass_rate=1.0,
+        total_cost_usd=0.01,
+        p95_latency_ms=100.0,
+        outcomes=[CaseOutcome(case_id="C-1", passed=True)],
+    )
+    cand = EvalSnapshot(
+        prompt_version_id="v2",
+        pass_rate=1.0,
+        total_cost_usd=0.01,
+        p95_latency_ms=100.0,
+        outcomes=[CaseOutcome(case_id="C-1", passed=True)],
+    )
+
+    with pytest.raises(ValidationError):
+        RegressionDiff(
+            baseline_version_id="wrong-v1",
+            candidate_version_id="v2",
+            baseline=base,
+            candidate=cand,
+            pass_rate_delta=0.0,
+            cost_delta_usd=0.0,
+            p95_latency_delta_ms=0.0,
+            newly_failed_case_ids=[],
+            newly_passed_case_ids=[],
+            unchanged_case_ids=["C-1"],
+        )
 
 
 def test_empty_snapshots_and_mismatched_or_duplicate_case_ids() -> None:
@@ -73,6 +105,7 @@ def test_empty_snapshots_and_mismatched_or_duplicate_case_ids() -> None:
     empty_diff = build_regression_diff(empty_a, empty_b)
     assert empty_diff.newly_failed_case_ids == []
     assert empty_diff.newly_passed_case_ids == []
+    assert empty_diff.unchanged_case_ids == []
 
     snap_one = EvalSnapshot(
         prompt_version_id="v1",
