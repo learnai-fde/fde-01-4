@@ -23,6 +23,9 @@ def build_regression_diff(
     newly_passed = [
         cid for cid in ordered_ids if base_map[cid] is False and cand_map[cid] is True
     ]
+    unchanged = [
+        cid for cid in ordered_ids if base_map[cid] == cand_map[cid]
+    ]
 
     return RegressionDiff(
         baseline_version_id=baseline.prompt_version_id,
@@ -34,4 +37,5 @@ def build_regression_diff(
         p95_latency_delta_ms=candidate.p95_latency_ms - baseline.p95_latency_ms,
         newly_failed_case_ids=newly_failed,
         newly_passed_case_ids=newly_passed,
+        unchanged_case_ids=unchanged,
     )
