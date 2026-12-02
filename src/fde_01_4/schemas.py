@@ -84,11 +84,24 @@ class RegressionDiff(BaseModel):
     p95_latency_delta_ms: float
     newly_failed_case_ids: list[str]
     newly_passed_case_ids: list[str]
+    unchanged_case_ids: list[str]
 
     @field_validator("pass_rate_delta", "cost_delta_usd", "p95_latency_delta_ms")
     @classmethod
     def _validate_finite_deltas(cls, value: float, info) -> float:
         return _require_finite(value, info.field_name)
+
+    @model_validator(mode="after")
+    def _validate_version_ids(self) -> "RegressionDiff":
+        if self.baseline_version_id != self.baseline.prompt_version_id:
+            raise ValueError(
+                "baseline_version_id must match baseline.prompt_version_id"
+            )
+        if self.candidate_version_id != self.candidate.prompt_version_id:
+            raise ValueError(
+                "candidate_version_id must match candidate.prompt_version_id"
+            )
+        return self
 
 
 class GateDecision(BaseModel):
