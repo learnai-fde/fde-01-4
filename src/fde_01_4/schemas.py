@@ -2,7 +2,16 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field
+import math
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+def _require_finite(value: float, field_name: str) -> float:
+    """Reject NaN and infinite floating-point values."""
+    if not math.isfinite(value):
+        raise ValueError(f"{field_name} must be finite")
+    return value
 
 
 class PromptVersion(BaseModel):
@@ -35,6 +44,31 @@ class EvalSnapshot(BaseModel):
     p95_latency_ms: float = Field(ge=0.0)
     outcomes: list[CaseOutcome]
 
+    @field_validator("pass_rate", "total_cost_usd", "p95_latency_ms")
+    @classmethod
+    def _validate_finite_fields(cls, value: float, info) -> float:
+        return _require_finite(value, info.field_name)
+
+    @model_validator(mode="after")
+    def _validate_snapshot_consistency(self) -> "EvalSnapshot":
+        seen_ids: set[str] = set()
+        for item in self.outcomes:
+            if item.case_id in seen_ids:
+                raise ValueError(f"Duplicate case_id in snapshot: {item.case_id}")
+            seen_ids.add(item.case_id)
+
+        if not self.outcomes:
+            expected_rate = 0.0
+        else:
+            passed_count = sum(1 for item in self.outcomes if item.passed)
+            expected_rate = passed_count / len(self.outcomes)
+
+        if not math.isclose(self.pass_rate, expected_rate, rel_tol=1e-9, abs_tol=1e-9):
+            raise ValueError(
+                f"pass_rate ({self.pass_rate}) does not match outcomes ({expected_rate})"
+            )
+        return self
+
 
 class RegressionDiff(BaseModel):
     """Comparison between a baseline evaluation snapshot and a candidate snapshot."""
@@ -50,6 +84,11 @@ class RegressionDiff(BaseModel):
     p95_latency_delta_ms: float
     newly_failed_case_ids: list[str]
     newly_passed_case_ids: list[str]
+
+    @field_validator("pass_rate_delta", "cost_delta_usd", "p95_latency_delta_ms")
+    @classmethod
+    def _validate_finite_deltas(cls, value: float, info) -> float:
+        return _require_finite(value, info.field_name)
 
 
 class GateDecision(BaseModel):
