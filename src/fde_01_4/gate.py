@@ -22,8 +22,10 @@ def evaluate_release_gate(
     max_p95_latency_increase_ratio: float,
 ) -> GateDecision:
     """Evaluate whether a candidate passes pass-rate, cost, and latency gates."""
-    if not math.isfinite(min_pass_rate) or min_pass_rate < 0.0 or min_pass_rate > 1.0:
-        raise ValueError("min_pass_rate must be finite and within [0.0, 1.0]")
+    if not math.isfinite(min_pass_rate):
+        raise ValueError("min_pass_rate must be finite")
+    if min_pass_rate < 0.0 or min_pass_rate > 1.0:
+        raise ValueError("min_pass_rate must be within [0.0, 1.0]")
     for name, val in (
         ("max_pass_rate_drop", max_pass_rate_drop),
         ("max_cost_increase_ratio", max_cost_increase_ratio),
