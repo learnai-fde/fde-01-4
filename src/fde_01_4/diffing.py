@@ -2,23 +2,26 @@
 
 from __future__ import annotations
 
-from fde_01_4.schemas import CaseOutcome, EvalSnapshot, RegressionDiff
+from fde_01_4.schemas import EvalSnapshot, RegressionDiff
 
 
 def build_regression_diff(
     baseline: EvalSnapshot,
     candidate: EvalSnapshot,
 ) -> RegressionDiff:
-    """Compare baseline and candidate snapshots and identify case flips and deltas."""
+    """Compare baseline and candidate snapshots on identical golden case IDs."""
     base_map = {item.case_id: item.passed for item in baseline.outcomes}
     cand_map = {item.case_id: item.passed for item in candidate.outcomes}
-    shared_ids = sorted(set(base_map.keys()) & set(cand_map.keys()))
 
+    if set(base_map.keys()) != set(cand_map.keys()):
+        raise ValueError("Baseline and candidate snapshots must have identical case IDs")
+
+    ordered_ids = sorted(base_map.keys())
     newly_failed = [
-        cid for cid in shared_ids if base_map[cid] is True and cand_map[cid] is False
+        cid for cid in ordered_ids if base_map[cid] is True and cand_map[cid] is False
     ]
     newly_passed = [
-        cid for cid in shared_ids if base_map[cid] is False and cand_map[cid] is True
+        cid for cid in ordered_ids if base_map[cid] is False and cand_map[cid] is True
     ]
 
     return RegressionDiff(
