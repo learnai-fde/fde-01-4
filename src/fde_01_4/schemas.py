@@ -92,7 +92,7 @@ class RegressionDiff(BaseModel):
         return _require_finite(value, info.field_name)
 
     @model_validator(mode="after")
-    def _validate_version_ids(self) -> "RegressionDiff":
+    def _validate_diff_consistency(self) -> "RegressionDiff":
         if self.baseline_version_id != self.baseline.prompt_version_id:
             raise ValueError(
                 "baseline_version_id must match baseline.prompt_version_id"
@@ -101,6 +101,49 @@ class RegressionDiff(BaseModel):
             raise ValueError(
                 "candidate_version_id must match candidate.prompt_version_id"
             )
+
+        base_map = {item.case_id: item.passed for item in self.baseline.outcomes}
+        cand_map = {item.case_id: item.passed for item in self.candidate.outcomes}
+        if set(base_map.keys()) != set(cand_map.keys()):
+            raise ValueError(
+                "baseline and candidate snapshots must have identical case IDs"
+            )
+
+        ordered_ids = sorted(base_map.keys())
+        expected_failed = [
+            cid for cid in ordered_ids if base_map[cid] is True and cand_map[cid] is False
+        ]
+        expected_passed = [
+            cid for cid in ordered_ids if base_map[cid] is False and cand_map[cid] is True
+        ]
+        expected_unchanged = [
+            cid for cid in ordered_ids if base_map[cid] == cand_map[cid]
+        ]
+
+        if self.newly_failed_case_ids != expected_failed:
+            raise ValueError("newly_failed_case_ids does not match snapshot outcomes")
+        if self.newly_passed_case_ids != expected_passed:
+            raise ValueError("newly_passed_case_ids does not match snapshot outcomes")
+        if self.unchanged_case_ids != expected_unchanged:
+            raise ValueError("unchanged_case_ids does not match snapshot outcomes")
+
+        expected_pass_delta = self.candidate.pass_rate - self.baseline.pass_rate
+        expected_cost_delta = self.candidate.total_cost_usd - self.baseline.total_cost_usd
+        expected_lat_delta = self.candidate.p95_latency_ms - self.baseline.p95_latency_ms
+
+        if not math.isclose(
+            self.pass_rate_delta, expected_pass_delta, rel_tol=1e-9, abs_tol=1e-9
+        ):
+            raise ValueError("pass_rate_delta does not match candidate minus baseline")
+        if not math.isclose(
+            self.cost_delta_usd, expected_cost_delta, rel_tol=1e-9, abs_tol=1e-9
+        ):
+            raise ValueError("cost_delta_usd does not match candidate minus baseline")
+        if not math.isclose(
+            self.p95_latency_delta_ms, expected_lat_delta, rel_tol=1e-9, abs_tol=1e-9
+        ):
+            raise ValueError("p95_latency_delta_ms does not match candidate minus baseline")
+
         return self
 
 
