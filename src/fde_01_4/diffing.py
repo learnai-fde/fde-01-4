@@ -1,0 +1,34 @@
+"""Regression diff helpers for comparing baseline and candidate evaluation runs."""
+
+from __future__ import annotations
+
+from fde_01_4.schemas import CaseOutcome, EvalSnapshot, RegressionDiff
+
+
+def build_regression_diff(
+    baseline: EvalSnapshot,
+    candidate: EvalSnapshot,
+) -> RegressionDiff:
+    """Compare baseline and candidate snapshots and identify case flips and deltas."""
+    base_map = {item.case_id: item.passed for item in baseline.outcomes}
+    cand_map = {item.case_id: item.passed for item in candidate.outcomes}
+    shared_ids = sorted(set(base_map.keys()) & set(cand_map.keys()))
+
+    newly_failed = [
+        cid for cid in shared_ids if base_map[cid] is True and cand_map[cid] is False
+    ]
+    newly_passed = [
+        cid for cid in shared_ids if base_map[cid] is False and cand_map[cid] is True
+    ]
+
+    return RegressionDiff(
+        baseline_version_id=baseline.prompt_version_id,
+        candidate_version_id=candidate.prompt_version_id,
+        baseline=baseline,
+        candidate=candidate,
+        pass_rate_delta=candidate.pass_rate - baseline.pass_rate,
+        cost_delta_usd=candidate.total_cost_usd - baseline.total_cost_usd,
+        p95_latency_delta_ms=candidate.p95_latency_ms - baseline.p95_latency_ms,
+        newly_failed_case_ids=newly_failed,
+        newly_passed_case_ids=newly_passed,
+    )
