@@ -1,4 +1,4 @@
-"""Tests for snapshot validation, diff version checks, and regression diffing."""
+"""Tests for snapshot validation, diff consistency checks, and regression diffing."""
 
 import math
 import pytest
@@ -56,20 +56,26 @@ def test_build_regression_diff_tracks_flips_unchanged_and_deltas() -> None:
     assert diff.unchanged_case_ids == ["C-1", "C-4"]
 
 
-def test_regression_diff_rejects_mismatched_version_ids() -> None:
+def test_regression_diff_rejects_mismatched_version_ids_deltas_or_case_lists() -> None:
     base = EvalSnapshot(
         prompt_version_id="v1",
-        pass_rate=1.0,
+        pass_rate=0.5,
         total_cost_usd=0.01,
         p95_latency_ms=100.0,
-        outcomes=[CaseOutcome(case_id="C-1", passed=True)],
+        outcomes=[
+            CaseOutcome(case_id="C-1", passed=True),
+            CaseOutcome(case_id="C-2", passed=False),
+        ],
     )
     cand = EvalSnapshot(
         prompt_version_id="v2",
-        pass_rate=1.0,
-        total_cost_usd=0.01,
-        p95_latency_ms=100.0,
-        outcomes=[CaseOutcome(case_id="C-1", passed=True)],
+        pass_rate=0.5,
+        total_cost_usd=0.02,
+        p95_latency_ms=120.0,
+        outcomes=[
+            CaseOutcome(case_id="C-1", passed=True),
+            CaseOutcome(case_id="C-2", passed=False),
+        ],
     )
 
     with pytest.raises(ValidationError):
@@ -79,11 +85,39 @@ def test_regression_diff_rejects_mismatched_version_ids() -> None:
             baseline=base,
             candidate=cand,
             pass_rate_delta=0.0,
-            cost_delta_usd=0.0,
-            p95_latency_delta_ms=0.0,
+            cost_delta_usd=0.01,
+            p95_latency_delta_ms=20.0,
             newly_failed_case_ids=[],
             newly_passed_case_ids=[],
-            unchanged_case_ids=["C-1"],
+            unchanged_case_ids=["C-1", "C-2"],
+        )
+
+    with pytest.raises(ValidationError):
+        RegressionDiff(
+            baseline_version_id="v1",
+            candidate_version_id="v2",
+            baseline=base,
+            candidate=cand,
+            pass_rate_delta=0.25,
+            cost_delta_usd=0.01,
+            p95_latency_delta_ms=20.0,
+            newly_failed_case_ids=[],
+            newly_passed_case_ids=[],
+            unchanged_case_ids=["C-1", "C-2"],
+        )
+
+    with pytest.raises(ValidationError):
+        RegressionDiff(
+            baseline_version_id="v1",
+            candidate_version_id="v2",
+            baseline=base,
+            candidate=cand,
+            pass_rate_delta=0.0,
+            cost_delta_usd=0.01,
+            p95_latency_delta_ms=20.0,
+            newly_failed_case_ids=["C-1"],
+            newly_passed_case_ids=[],
+            unchanged_case_ids=["C-2"],
         )
 
 
