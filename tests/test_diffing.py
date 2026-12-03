@@ -188,8 +188,24 @@ def test_snapshot_pass_rate_consistency_and_finite_checks() -> None:
         with pytest.raises(ValidationError):
             EvalSnapshot(
                 prompt_version_id="v1",
+                pass_rate=bad_val,
+                total_cost_usd=0.0,
+                p95_latency_ms=0.0,
+                outcomes=[],
+            )
+        with pytest.raises(ValidationError):
+            EvalSnapshot(
+                prompt_version_id="v1",
                 pass_rate=0.0,
-                total_cost_usd=bad_val if bad_val >= 0 else 0.0,
-                p95_latency_ms=bad_val if bad_val >= 0 else 0.0,
+                total_cost_usd=bad_val,
+                p95_latency_ms=0.0,
+                outcomes=[],
+            )
+        with pytest.raises(ValidationError):
+            EvalSnapshot(
+                prompt_version_id="v1",
+                pass_rate=0.0,
+                total_cost_usd=0.0,
+                p95_latency_ms=bad_val,
                 outcomes=[],
             )
